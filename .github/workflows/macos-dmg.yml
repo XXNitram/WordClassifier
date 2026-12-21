@@ -1,0 +1,45 @@
+name: macOS DMG
+
+on:
+  # Manueller Start über "Actions > macOS DMG > Run workflow" (sobald die Datei auf master liegt)
+  workflow_dispatch:
+  push:
+    branches:
+      - jpackage-mac-implementation
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: DMG (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build DMG
+        run: sh ./gradlew --no-daemon jpackageDmg
+
+      - name: Check DMG
+        run: |
+          hdiutil attach build/jpackage/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/dmg/WordClassifier.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/WordClassifier" | grep -w arm64
+          "$app/Contents/MacOS/WordClassifier" > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 15
+          cat "$RUNNER_TEMP/app.log"
+          kill "$pid"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: WordClassifier-macos-arm64
+          path: build/jpackage/*.dmg
+          if-no-files-found: error
