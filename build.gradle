@@ -133,9 +133,9 @@ if (isMac) {
     }
 }
 
-tasks.register('jpackageExe') {
+tasks.register('jpackageMsi') {
     group = 'distribution'
-    description = 'Erstellt den Windows-Installer als EXE (nur unter Windows, braucht WiX 3)'
+    description = 'Erstellt den Windows-Installer als MSI (nur unter Windows, braucht WiX 3)'
     dependsOn(jpackage)
 }
 
@@ -149,11 +149,8 @@ gradle.taskGraph.whenReady { graph ->
     if (graph.hasTask(':jpackageDmg') && !isMac) {
         throw new GradleException('jpackageDmg geht nur unter macOS. Starte unter Windows stattdessen den GitHub-Actions-Workflow "macOS DMG".')
     }
-    if (graph.hasTask(':jpackageExe')) {
-        if (!isWindows) {
-            throw new GradleException('jpackageExe geht nur unter Windows.')
-        }
-        jlink.jpackageData.get().installerType = 'exe'
+    if (graph.hasTask(':jpackageMsi') && !isWindows) {
+        throw new GradleException('jpackageMsi geht nur unter Windows.')
     }
 }
 
