@@ -47,7 +47,7 @@ application {
 }
 
 javafx {
-    version = '17.0.1'
+    version = '17.0.21'
     modules = ['javafx.controls', 'javafx.fxml', 'javafx.web']
 }
 
