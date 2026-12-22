@@ -1,12 +1,12 @@
 plugins {
     id 'java'
     id 'application'
-    id 'org.openjfx.javafxplugin' version '0.0.10'
+    id 'org.openjfx.javafxplugin' version '0.0.14'
     id 'org.beryx.jlink' version '2.24.1'
 }
 
 group 'org.nitramproductions.com'
-version '1.1.0'
+version '1.1.1'
 
 repositories {
     mavenCentral()
@@ -47,7 +47,7 @@ application {
 }
 
 javafx {
-    version = '17.0.1'
+    version = '17.0.21'
     modules = ['javafx.controls', 'javafx.fxml', 'javafx.web']
 }
 
@@ -81,27 +81,76 @@ test {
     useJUnitPlatform()
 }
 
+// jpackage kann nur Installer für das System bauen, auf dem es läuft
+def osName = System.getProperty('os.name').toLowerCase()
+def isMac = osName.contains('mac')
+def isWindows = osName.contains('windows')
+def iconBase = 'src/main/resources/org/nitramproductions/com/wordclassifier/book-icon'
+
 jlink {
     imageZip = project.file("${buildDir}/distributions/app-${javafx.platform.classifier}.zip")
     options = ['--strip-debug', '--compress', '2', '--no-header-files', '--no-man-pages']
+    // validatorfx ist kein Modul und verschweigt durch das exclude oben, dass es JavaFX braucht
+    addExtraDependencies('javafx')
     launcher {
         name = project.name
     }
     jpackage {
-        imageOptions = [
-                '--icon', 'src/main/resources/org/nitramproductions/com/wordclassifier/book-icon.ico',
-                '--app-version', project.version
-        ]
-        installerOptions = [
-                '--type', 'msi',
-                '--description', 'WordClassifier Windows Software',
-                '--copyright', 'Copyright 2021 NitramProductions.com',
-                '--win-dir-chooser',
-                '--win-menu',
-                '--win-menu-group', 'NitramProductions',
-                '--win-shortcut',
-                '--win-upgrade-uuid', '89b2dc65-7188-4876-9e8e-04907c2b609e'
-        ]
+        if (isMac) {
+            installerType = 'dmg'
+            imageOptions = [
+                    '--icon', "${iconBase}.icns".toString(),
+                    '--mac-package-identifier', 'org.nitramproductions.com.wordclassifier',
+                    '--copyright', 'Copyright 2026 NitramProductions.com'
+            ]
+        } else {
+            installerType = 'msi'
+            imageOptions = [
+                    '--icon', "${iconBase}.ico".toString(),
+                    '--app-version', project.version
+            ]
+            installerOptions = [
+                    '--description', 'WordClassifier Windows Software',
+                    '--copyright', 'Copyright 2026 NitramProductions.com',
+                    '--win-dir-chooser',
+                    '--win-menu',
+                    '--win-menu-group', 'NitramProductions',
+                    '--win-shortcut',
+                    '--win-upgrade-uuid', '89b2dc65-7188-4876-9e8e-04907c2b609e'
+            ]
+        }
+    }
+}
+
+if (isMac) {
+    // Ad-hoc-Signatur ohne Apple-Account, damit Apple Silicon die App nicht als "beschädigt" ablehnt
+    tasks.named('jpackageImage') {
+        doLast {
+            exec {
+                commandLine 'codesign', '--force', '--deep', '--sign', '-', "${buildDir}/jpackage/${project.name}.app"
+            }
+        }
+    }
+}
+
+tasks.register('jpackageMsi') {
+    group = 'distribution'
+    description = 'Erstellt den Windows-Installer als MSI (nur unter Windows, braucht WiX 3)'
+    dependsOn(jpackage)
+}
+
+tasks.register('jpackageDmg') {
+    group = 'distribution'
+    description = 'Erstellt das macOS-Image als DMG (nur unter macOS, sonst per GitHub Actions)'
+    dependsOn(jpackage)
+}
+
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(':jpackageDmg') && !isMac) {
+        throw new GradleException('jpackageDmg geht nur unter macOS. Starte unter Windows stattdessen den GitHub-Actions-Workflow "macOS DMG".')
+    }
+    if (graph.hasTask(':jpackageMsi') && !isWindows) {
+        throw new GradleException('jpackageMsi geht nur unter Windows.')
     }
 }
 
